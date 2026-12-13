@@ -1,0 +1,6 @@
+usage-widget/config.json
+usage-widget/usage.json
+usage-widget/backup/
+usage-widget/.publish/
+usage-widget/collect.log
+__pycache__/

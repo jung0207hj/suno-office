@@ -1,0 +1,53 @@
+{
+  "order": ["muse", "claude", "gemini", "pickle"],
+
+  "publish": {
+    "mode": "git",
+    "remote": "https://github.com/jung0207hj/suno-office.git",
+    "branch": "usage-data"
+  },
+
+  "services": {
+    "claude": {
+      "name": "Claude"
+    },
+
+    "gemini": {
+      "name": "Gemini",
+      "command": "agy"
+    },
+
+    "muse": {
+      "name": "Muse",
+      "labels": { "outer": "구독", "inner": "5h" },
+      "extra_format": "추가 {v}",
+      "source": {
+        "type": "",
+        "url": "",
+        "headers": { "Authorization": "env:MUSE_TOKEN" }
+      },
+      "fields": {
+        "outer_pct": "",
+        "outer_reset": "",
+        "extra": ""
+      }
+    },
+
+    "pickle": {
+      "name": "피클",
+      "labels": { "outer": "일", "inner": "5h" },
+      "extra_format": "남음 {v}",
+      "source": {
+        "type": "",
+        "url": "",
+        "headers": { "Authorization": "env:PICKLE_TOKEN" }
+      },
+      "fields": {
+        "outer_used": "",
+        "outer_limit": "",
+        "outer_reset": "",
+        "extra": ""
+      }
+    }
+  }
+}
