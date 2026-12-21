@@ -1,5 +1,5 @@
 {
-  "_설명": "GitHub Actions(.github/workflows/usage-widget.yml)가 30분마다 쓰는 설정. 채팅방 값만 확인하고, Claude·ChatGPT은 PC가 올린 값을 그대로 둡니다.",
+  "_설명": "GitHub Actions(.github/workflows/usage-widget.yml)가 30분마다 쓰는 설정. 채팅방 usage 채널 글에서 네 칸을 읽고, Claude·ChatGPT 줄이 아직 없으면 그 칸은 올라가 있던 값(PC 수집기 등)을 그대로 둡니다.",
   "order": [
     "muse",
     "claude",
@@ -8,7 +8,9 @@
   ],
   "collect": [
     "muse",
-    "gemini"
+    "gemini",
+    "claude",
+    "chatgpt"
   ],
   "publish": {
     "mode": "git",
@@ -40,6 +42,22 @@
       "source": {
         "type": "chat"
       }
+    },
+    "claude": {
+      "name": "Claude",
+      "chat_id": "claude",
+      "source": {
+        "type": "chat"
+      },
+      "keep_if_missing": true
+    },
+    "chatgpt": {
+      "name": "ChatGPT",
+      "chat_id": "chatgpt",
+      "source": {
+        "type": "chat"
+      },
+      "keep_if_missing": true
     }
   }
 }

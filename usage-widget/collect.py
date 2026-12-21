@@ -794,6 +794,8 @@ def main(argv):
             if got:
                 cards.append(got)
             elif c.get("source", {}).get("type") == "chat":
+                if c.get("keep_if_missing"):
+                    continue  # 채팅방에 아직 없으면 올라가 있던 값(PC 등)을 그대로 둠
                 cards.append(card(cid, c.get("name", cid), "setup", message="채팅방 값 없음"))
             elif cid == "claude":
                 cards.append(collect_claude(c))
