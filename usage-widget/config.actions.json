@@ -1,5 +1,5 @@
 {
-  "_설명": "GitHub Actions(.github/workflows/usage-widget.yml)가 30분마다 쓰는 설정. 채팅방 usage 채널 글에서 네 칸을 읽고, Claude·ChatGPT 줄이 아직 없으면 그 칸은 올라가 있던 값(PC 수집기 등)을 그대로 둡니다.",
+  "_설명": "GitHub Actions(.github/workflows/usage-widget.yml)가 30분마다 쓰는 설정. 채팅방 usage 채널 글에서 네 칸을 읽습니다. 인절미는 못 읽은 서비스 줄을 빼고 올리므로, 최근 글들에 그 줄이 없으면 그 칸은 올라가 있던 마지막 값(보고 시각 포함)을 그대로 둡니다. 앱은 보고가 이틀 넘으면 '보고 끊김'으로 표시합니다.",
   "order": [
     "muse",
     "claude",
@@ -34,14 +34,16 @@
       "extra_format": "추가 {v}",
       "source": {
         "type": "chat"
-      }
+      },
+      "keep_if_missing": true
     },
     "gemini": {
       "name": "Gemini",
       "chat_id": "gemini",
       "source": {
         "type": "chat"
-      }
+      },
+      "keep_if_missing": true
     },
     "claude": {
       "name": "Claude",
