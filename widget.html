@@ -150,13 +150,13 @@
       muse:   ["#8b5cf6", "#c4b5fd"],
       claude: ["#d97757", "#f2b9a3"],
       gemini: ["#4285f4", "#a8c7fa"],
-      pickle: ["#16a34a", "#86d9a5"]
+      chatgpt: ["#10a37f", "#8fd9c2"]
     };
     const DEFAULT_ORDER = [
       { id: "muse", name: "Muse" },
       { id: "claude", name: "Claude" },
       { id: "gemini", name: "Gemini" },
-      { id: "pickle", name: "피클" }
+      { id: "chatgpt", name: "ChatGPT" }
     ];
 
     const DEMO = {
@@ -167,7 +167,7 @@
           outer: { label: "주", pct: 41, reset: new Date(Date.now() + 3 * 864e5).toISOString() },
           inner: { label: "5h", pct: 78, reset: new Date(Date.now() + 2.2 * 36e5).toISOString() } },
         { id: "gemini", name: "Gemini", status: "ok", outer: { label: "주", pct: 22 }, inner: { label: "5h", pct: 9 } },
-        { id: "pickle", name: "피클", status: "ok", outer: { label: "일", pct: 94 }, inner: null, extra: "남음 3천" }
+        { id: "chatgpt", name: "ChatGPT", status: "ok", outer: { label: "주", pct: 35 }, inner: { label: "5h", pct: 94 } }
       ]
     };
 

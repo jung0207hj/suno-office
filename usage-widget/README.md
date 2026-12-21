@@ -1,9 +1,9 @@
-# AI 사용량 홈화면 위젯 (Muse · Claude · Gemini · 피클)
+# AI 사용량 홈화면 위젯 (Muse · Claude · Gemini · ChatGPT)
 
 ```
  GitHub Actions (30분마다, PC 없이) ── Muse·Gemini: 채팅방 usage 채널 ──┐
                                                                      ├─▶ usage-data 브랜치 usage.json ──▶ widget.html (휴대폰)
- PC collect.py (30분마다) ─────────── Claude·피클 ─────────────────────┘
+ PC collect.py (30분마다) ─────────── Claude·ChatGPT ───────────────────┘
 ```
 
 두 곳이 각자 맡은 칸만 고치고 나머지 칸은 그대로 둡니다(`collect` 설정). PC가 꺼져도 Muse·Gemini는 계속 갱신되고,
@@ -119,7 +119,7 @@ returning t.token;
 - Muse: `weekly_pct` → 바깥 링(주), `resets_at` → 초기화 시각
 - Gemini: `weekly_pct` → 바깥 링, `five_hour_pct` → 안쪽 링. **채팅방 값만 씁니다**(PC에서 `agy`를 돌리지 않음). 채팅방에 gemini 줄이 없으면 위젯에 `연결 필요 / 채팅방 값 없음`으로 나옵니다.
   PC에서 직접 확인하고 싶으면 gemini의 `"source"` 줄을 지우면 `agy usage`로 바뀝니다(3번).
-- 다른 서비스도 같은 형식(`AIUSAGE pickle {"daily_pct":…, "daily_remaining":…}`)으로 올라오면 그 서비스의 `"source": {"type": "chat"}`만 바꾸면 됩니다.
+- 다른 서비스도 같은 형식(`AIUSAGE chatgpt {"weekly_pct":…, "five_hour_pct":…}`)으로 올라오면 그 서비스의 `"source": {"type": "chat"}`만 바꾸면 됩니다.
 
 ### GitHub Actions로 PC 없이 돌리기 (Muse·Gemini)
 
@@ -131,48 +131,27 @@ returning t.token;
 
 토큰이 없으면 실행은 경고만 남기고 건너뜁니다. 저장소에 60일 동안 커밋이 없으면 GitHub가 예약 실행을 멈추니, 그때는 Actions 탭에서 다시 켜 주세요.
 
-## 5. 피클: config.json에 연결 방법 적기
+## 5. ChatGPT: Codex CLI 기록에서 읽기
 
-두 서비스는 JSON으로 사용량을 주는 주소나 명령을 `source`에, 꺼낼 값의 위치를 `fields`에 적습니다.
-경로는 점으로 구분합니다(예: `data.daily.used`, 배열은 `items.0.used`).
+ChatGPT 요금제 한도는 공개 API가 없어서, **Codex CLI**가 남기는 기록을 읽습니다.
+Codex는 ChatGPT 계정으로 로그인해 쓸 때마다 `~/.codex/sessions/…/*.jsonl`에 그 계정의 **5시간 한도·주간 한도 사용 %**를 적습니다.
 
-```jsonc
-"pickle": {
-  "name": "피클",
-  "labels": { "outer": "일", "inner": "5h" },
-  "extra_format": "남음 {v}",
-  "source": {
-    "type": "http",                       // http | command | file
-    "url": "https://…/api/usage",
-    "headers": { "Authorization": "env:PICKLE_TOKEN" }   // env:이름 → 환경변수에서 읽음
-  },
-  "fields": {
-    "outer_used":  "daily.used",          // 일일 사용량
-    "outer_limit": "daily.limit",         // 일일 한도  → 사용 % 자동 계산
-    "outer_reset": "daily.reset_at",
-    "extra":       "daily.remaining"      // 남은 양 → '남음 3천'
-  }
-}
-```
+- 바깥 링: 주간 한도 / 안쪽 링: 5시간 한도
+- PC에서 `codex login`으로 ChatGPT 계정 로그인이 되어 있어야 합니다(API 키 로그인은 한도 기록이 없음).
+- **Codex를 마지막으로 쓴 때의 값**입니다. 오래 안 쓰면 숫자가 그대로 머물고, 초기화 시각이 지난 한도는 0%로 보입니다.
+  최신 값이 필요하면 Codex에서 아무 질문이나 한 번 하면 갱신됩니다.
+- Codex 기록 위치가 다르면 `config.json`의 `"chatgpt": {"codex_home": "D:/codex"}`처럼 적거나 환경변수 `CODEX_HOME`을 씁니다.
+- 위젯에 `Codex 로그인 필요`: 기록 폴더가 없음 / `Codex 한 번 사용 필요`: 기록은 있는데 한도 줄이 없음
 
-링 하나(`outer` 또는 `inner`)는 아래 중 하나로 계산됩니다.
+### (참고) 다른 서비스를 붙일 때
 
-| 키 | 뜻 |
-|---|---|
-| `outer_pct` | 사용 % (0~100). 0~1 값이면 `"outer_pct_is_fraction": true` |
-| `outer_remaining_pct` | 남은 % → 100에서 뺌 |
-| `outer_used` + `outer_limit` | 사용량 / 한도 |
-| `outer_remaining` + `outer_limit` | (한도 − 남은 양) / 한도 |
-| `outer_reset` | 초기화 시각 (선택) |
-
-`inner_…`도 똑같습니다. 안쪽 링이 없는 서비스는 `inner_` 키를 빼면 됩니다.
-Muse는 `outer_pct`에 구독 사용 %, `extra`에 남은 추가 토큰을 넣고 `extra_format`을 `"추가 {v}"`로 두면 `추가 12만`처럼 나옵니다.
-값이 비어 있으면 위젯에 `연결 필요 / config 입력`으로 표시됩니다.
+명령·HTTP·파일로 JSON을 받는 서비스는 `source`와 `fields`로 붙일 수 있습니다(`collect.py`의 `collect_custom`).
+`fields`에는 `outer_pct`·`outer_used`+`outer_limit`·`outer_remaining_pct`·`outer_reset`(안쪽은 `inner_…`)과 `extra`를 점 경로로 적습니다.
 
 ## 6. 30분마다 자동 실행
 
 ```bash
-python collect.py install      # 등록 + 바로 한 번 실행 (PC는 config의 "collect": ["claude", "pickle"]만 확인)
+python collect.py install      # 등록 + 바로 한 번 실행 (PC는 config의 "collect": ["claude", "chatgpt"]만 확인)
 python collect.py uninstall    # 해제
 ```
 - Windows: 작업 스케줄러에 `AI사용량위젯` 작업을 30분 간격으로 등록합니다(`pythonw`라 창이 안 뜹니다).

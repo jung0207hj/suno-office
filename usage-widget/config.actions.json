@@ -1,10 +1,10 @@
 {
-  "_설명": "GitHub Actions(.github/workflows/usage-widget.yml)가 30분마다 쓰는 설정. 채팅방 값만 확인하고, Claude·피클은 PC가 올린 값을 그대로 둡니다.",
+  "_설명": "GitHub Actions(.github/workflows/usage-widget.yml)가 30분마다 쓰는 설정. 채팅방 값만 확인하고, Claude·ChatGPT은 PC가 올린 값을 그대로 둡니다.",
   "order": [
     "muse",
     "claude",
     "gemini",
-    "pickle"
+    "chatgpt"
   ],
   "collect": [
     "muse",

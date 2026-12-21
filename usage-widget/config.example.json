@@ -3,11 +3,11 @@
     "muse",
     "claude",
     "gemini",
-    "pickle"
+    "chatgpt"
   ],
   "collect": [
     "claude",
-    "pickle"
+    "chatgpt"
   ],
   "publish": {
     "mode": "git",
@@ -43,26 +43,9 @@
         "type": "chat"
       }
     },
-    "pickle": {
-      "name": "피클",
-      "labels": {
-        "outer": "일",
-        "inner": "5h"
-      },
-      "extra_format": "남음 {v}",
-      "source": {
-        "type": "",
-        "url": "",
-        "headers": {
-          "Authorization": "env:PICKLE_TOKEN"
-        }
-      },
-      "fields": {
-        "outer_used": "",
-        "outer_limit": "",
-        "outer_reset": "",
-        "extra": ""
-      }
+    "chatgpt": {
+      "name": "ChatGPT",
+      "codex_home": ""
     }
   }
 }

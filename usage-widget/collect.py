@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AI 사용량 수집기 (Muse · Claude · Gemini · 피클)
+"""AI 사용량 수집기 (Muse · Claude · Gemini · ChatGPT)
 
 PC에서 30분마다 실행되어 usage.json 을 만들고, GitHub 의 usage-data 브랜치에 올립니다.
 휴대폰 홈화면 위젯(widget.html)이 그 JSON 을 읽어 링으로 보여줍니다.
@@ -342,7 +342,86 @@ def collect_gemini(cfg):
     return card("gemini", name, outer=mk("주", best["week"]), inner=mk("5h", best["five"]))
 
 
-# ───────────────────────── Muse · 피클 (설정형) ─────────────────────────
+# ───────────────────────── ChatGPT (Codex CLI 기록) ─────────────────────────
+# ChatGPT 요금제 한도는 공개 API 가 없습니다. Codex CLI(ChatGPT 계정 로그인)가 응답마다
+# 세션 기록(~/.codex/sessions/…/*.jsonl)에 남기는 rate_limits 를 읽습니다.
+#   "rate_limits": {"primary": {"used_percent": 12.0, "window_minutes": 300, "resets_at": …},
+#                   "secondary": {"used_percent": 30.0, "window_minutes": 10080, …}}
+# Codex 를 마지막으로 쓴 때의 값이므로, 초기화 시각이 지났으면 0% 로 봅니다.
+
+def _codex_limits(obj):
+    """기록 한 줄(dict)에서 [(창 길이 분, 사용 %, 초기화 epoch 또는 None, 키 이름)]."""
+    out = []
+    base_ts = None
+    ts = obj.get("timestamp") if isinstance(obj, dict) else None
+    if isinstance(ts, str):
+        try:
+            base_ts = dt.datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            base_ts = None
+
+    def walk(o, key=""):
+        if isinstance(o, dict):
+            if "used_percent" in o:
+                win = o.get("window_minutes")
+                reset = o.get("resets_at")
+                if isinstance(reset, str):
+                    try:
+                        reset = dt.datetime.fromisoformat(reset.replace("Z", "+00:00")).timestamp()
+                    except ValueError:
+                        reset = None
+                if reset is None and o.get("resets_in_seconds") is not None and base_ts:
+                    reset = base_ts + float(o["resets_in_seconds"])
+                out.append((win, num(o.get("used_percent")), reset, key))
+            for k, v in o.items():
+                walk(v, k)
+        elif isinstance(o, list):
+            for v in o:
+                walk(v, key)
+
+    walk(obj)
+    return out
+
+
+def collect_chatgpt(cfg):
+    name = cfg.get("name", "ChatGPT")
+    home = Path(os.path.expanduser(cfg.get("codex_home") or os.environ.get("CODEX_HOME") or "~/.codex"))
+    sessions = home / "sessions"
+    if not sessions.exists():
+        return card("chatgpt", name, "setup", message="Codex 로그인 필요")
+    files = sorted(sessions.rglob("*.jsonl"), key=lambda f: f.stat().st_mtime, reverse=True)[:10]
+    for f in files:
+        try:
+            lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            continue
+        for ln in reversed(lines):
+            if "used_percent" not in ln:
+                continue
+            try:
+                limits = _codex_limits(json.loads(ln))
+            except ValueError:
+                continue
+            if not limits:
+                continue
+            now = dt.datetime.now().timestamp()
+            five = week = None
+            for win, pct, reset, key in limits:
+                if pct is None:
+                    continue
+                if reset and reset < now:  # 이미 초기화됨
+                    pct, reset = 0.0, None
+                r = ring("5h", pct, dt.datetime.fromtimestamp(reset, KST).isoformat() if reset else None)
+                if (win and win <= 360) or (not win and key == "primary"):
+                    five = r
+                elif (win and win >= 1440) or (not win and key == "secondary"):
+                    week = dict(r, label="주")
+            if five or week:
+                return card("chatgpt", name, outer=week, inner=five)
+    return card("chatgpt", name, "setup", message="Codex 한 번 사용 필요")
+
+
+# ───────────────────────── 기타 서비스 (설정형) ─────────────────────────
 # 두 서비스는 config.json 에 적은 방법(명령 실행 또는 HTTP 요청)으로 JSON 을 받아
 # 'fields' 에 적은 경로로 값을 꺼냅니다. 경로는 점으로 구분 (예: "data.daily.used").
 
@@ -483,7 +562,8 @@ _chat_cache = {}
 #   인절미: 주간 42 % 사용, 초기화 12월 25일 17:22
 #   Gemini: 5시간 0 % 사용(초기화 12월 22일 2:47), 주간 6 % 사용(초기화 12월 26일 19:47)
 PROSE_NAMES = {"인절미": "muse", "muse": "muse", "뮤즈": "muse", "gemini": "gemini", "제미나이": "gemini",
-               "claude": "claude", "클로드": "claude", "피클": "pickle", "pickle": "pickle"}
+               "claude": "claude", "클로드": "claude", "피클": "pickle", "pickle": "pickle",
+               "chatgpt": "chatgpt", "챗지피티": "chatgpt", "codex": "chatgpt", "코덱스": "chatgpt"}
 PROSE_LINE_RE = re.compile(r"^\s*([^\s:：]+)\s*[:：](.+)$", re.M)
 PROSE_PART_RE = re.compile(
     r"(주간|5\s*시간|일일|하루)\s*(\d+(?:\.\d+)?)\s*%\s*사용"
@@ -694,7 +774,7 @@ def main(argv):
 
     cfg = load_config()
     svc = cfg.get("services", {})
-    order = cfg.get("order", ["muse", "claude", "gemini", "pickle"])
+    order = cfg.get("order", ["muse", "claude", "gemini", "chatgpt"])
     # "collect": 이 실행에서 확인할 서비스. 나머지는 올라가 있던 값을 그대로 둡니다.
     mine = [c for c in (cfg.get("collect") or order) if c in order]
     cards = []
@@ -719,6 +799,8 @@ def main(argv):
                 cards.append(collect_claude(c))
             elif cid == "gemini":
                 cards.append(collect_gemini(c))
+            elif cid == "chatgpt":
+                cards.append(collect_chatgpt(c))
             else:
                 cards.append(collect_custom(cid, c))
         except Exception as e:  # 한 서비스가 실패해도 나머지는 표시
