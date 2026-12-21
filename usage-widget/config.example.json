@@ -23,8 +23,10 @@
     },
     "gemini": {
       "name": "Gemini",
-      "command": "agy",
-      "chat_id": "gemini"
+      "chat_id": "gemini",
+      "source": {
+        "type": "chat"
+      }
     },
     "muse": {
       "name": "Muse",

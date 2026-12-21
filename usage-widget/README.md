@@ -61,7 +61,7 @@ Settings > Usage의 **5시간 한도·주간 한도 %**는 `user:profile` 권한
 
 4. 확인: `python collect.py --no-push` → `Claude ok 바깥=.. 안쪽=..`가 나오면 성공입니다.
 
-## 3. Gemini: Antigravity CLI
+## 3. (선택) Gemini를 PC에서 직접 확인할 때: Antigravity CLI
 
 ```bash
 agy usage
@@ -91,7 +91,8 @@ AIUSAGE gemini {"five_hour_pct":4,"five_hour_resets_at":"…","weekly_pct":5,"we
 
 - 응답이 JSON이든 HTML이든 글자든, 안에 있는 `AIUSAGE 서비스 {…}` 줄을 모두 찾아 서비스마다 가장 최근 값을 씁니다.
 - Muse: `weekly_pct` → 바깥 링(주), `resets_at` → 초기화 시각
-- Gemini: `weekly_pct` → 바깥 링, `five_hour_pct` → 안쪽 링. 채팅방에 gemini 줄이 없으면 `agy usage`로 직접 확인합니다.
+- Gemini: `weekly_pct` → 바깥 링, `five_hour_pct` → 안쪽 링. **채팅방 값만 씁니다**(PC에서 `agy`를 돌리지 않음). 채팅방에 gemini 줄이 없으면 위젯에 `연결 필요 / 채팅방 값 없음`으로 나옵니다.
+  PC에서 직접 확인하고 싶으면 gemini의 `"source"` 줄을 지우면 `agy usage`로 바뀝니다(3번).
 - 다른 서비스도 같은 형식(`AIUSAGE pickle {"daily_pct":…, "daily_remaining":…}`)으로 올라오면 그 서비스의 `"source": {"type": "chat"}`만 바꾸면 됩니다.
 
 ## 5. 피클: config.json에 연결 방법 적기
