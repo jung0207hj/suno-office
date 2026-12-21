@@ -629,7 +629,10 @@ def chat_usage(cfg):
         try:
             items = json.loads(raw).get("items")
             if isinstance(items, list):
-                bodies = [(str(i.get("body", "")), i.get("created_at")) for i in items if isinstance(i, dict)]
+                # authors 가 있으면 그 작성자 글만 읽음 (안내 글의 예시 숫자를 값으로 읽지 않게)
+                who = {str(x).lower() for x in (chat.get("authors") or [])}
+                bodies = [(str(i.get("body", "")), i.get("created_at")) for i in items
+                          if isinstance(i, dict) and (not who or str(i.get("author", "")).lower() in who)]
         except (ValueError, AttributeError):
             pass
         if bodies is None:

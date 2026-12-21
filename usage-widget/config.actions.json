@@ -19,6 +19,9 @@
   },
   "chat": {
     "url": "https://bisuh-chat.vercel.app/api/threads?channel=usage&limit=10",
+    "authors": [
+      "muse"
+    ],
     "headers": {
       "Authorization": "Bearer env:BISUH_CHAT_TOKEN"
     },
