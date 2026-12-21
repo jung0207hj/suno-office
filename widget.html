@@ -249,7 +249,12 @@
       if (ok) {
         if (s.outer) lines += line(`${escapeHtml(s.outer.label)} <b>${fmtPct(s.outer.pct)}</b>`, base);
         if (s.inner) lines += line(`${escapeHtml(s.inner.label)} <b>${fmtPct(s.inner.pct)}</b>`, soft);
-        if (s.extra) {
+        const ck = Date.parse(s.checked || "");
+        if (ck && Date.now() - ck > 2 * 60 * 60 * 1000) {
+          // 이 칸만 2시간 넘게 새 값이 없을 때 (PC 꺼짐 등)
+          const t = new Date(ck).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
+          lines += line(`⚠ ${t} 값`, null, true);
+        } else if (s.extra) {
           lines += line(escapeHtml(s.extra));
         } else {
           // 더 많이 쓴 쪽의 초기화까지 남은 시간

@@ -40,6 +40,10 @@ def now_iso():
 
 
 def load_config():
+    # USAGE_CONFIG=다른설정.json 으로 바꿔 쓸 수 있음 (GitHub Actions 는 config.actions.json)
+    alt = os.environ.get("USAGE_CONFIG")
+    if alt:
+        return json.loads(Path(alt).read_text(encoding="utf-8"))
     if CONFIG_PATH.exists():
         return json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
     example = HERE / "config.example.json"
@@ -580,32 +584,68 @@ def card_from_aiusage(cid, name, d, labels=None, extra_format=None):
 
 # ───────────────────────── 업로드 ─────────────────────────
 
-def publish(cfg, payload_path):
+def _merge(order, collected, old):
+    """이번에 확인한 서비스는 새 값, 나머지(다른 곳에서 확인하는 서비스)는 올라가 있던 값 유지."""
+    old_by = {c.get("id"): c for c in (old or {}).get("services", []) if isinstance(c, dict)}
+    out = []
+    for cid in order:
+        if cid in collected:
+            out.append(collected[cid])
+        elif cid in old_by:
+            out.append(old_by[cid])
+        else:
+            out.append(card(cid, cid, "setup", message="데이터 없음"))
+    return out
+
+
+def publish(cfg, order, collected):
+    """usage-data 브랜치의 usage.json 과 합쳐서 올립니다. PC·GitHub Actions 가 서로 덮어쓰지 않게."""
     pub = cfg.get("publish") or {}
     if pub.get("mode") != "git":
+        payload = {"updated": now_iso(), "interval_min": 30, "services": _merge(order, collected, None)}
+        OUT_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
         return "업로드 안 함 (publish.mode)"
-    remote = pub["remote"]
+    remote = expand_env(pub["remote"])
     branch = pub.get("branch", "usage-data")
     work = HERE / ".publish"
-    if work.exists():
-        shutil.rmtree(work, ignore_errors=True)
-    work.mkdir()
-    shutil.copy2(payload_path, work / "usage.json")
     g = ["git", "-C", str(work), "-c", "user.name=usage-widget", "-c", "user.email=usage-widget@localhost"]
-    steps = [
-        ["git", "init", "-q", str(work)],
-        g + ["checkout", "-q", "-b", branch],
-        g + ["add", "usage.json"],
-        g + ["commit", "-q", "-m", "usage " + now_iso()],
-        # 브랜치에는 늘 커밋 하나만 남깁니다 (기록이 쌓이지 않음).
-        g + ["push", "-q", "-f", remote, f"{branch}:{branch}"],
-    ]
-    for s in steps:
-        code, out = run(s, timeout=120)
-        if code != 0:
-            return "업로드 실패: " + out.strip()[-200:]
-    shutil.rmtree(work, ignore_errors=True)
-    return "업로드 완료"
+    last = ""
+    for attempt in range(2):  # 동시에 올리다 밀리면 한 번 다시
+        shutil.rmtree(work, ignore_errors=True)
+        work.mkdir()
+        run(["git", "init", "-q", str(work)])
+        old, old_sha = None, ""
+        code, _ = run(g + ["fetch", "-q", "--depth", "1", remote, branch], timeout=120)
+        if code == 0:
+            _, old_sha = run(g + ["rev-parse", "FETCH_HEAD"])
+            old_sha = old_sha.strip().splitlines()[0] if old_sha.strip() else ""
+            c2, txt = run(g + ["show", "FETCH_HEAD:usage.json"])
+            if c2 == 0:
+                try:
+                    old = json.loads(txt)
+                except ValueError:
+                    old = None
+        payload = {"updated": now_iso(), "interval_min": 30, "services": _merge(order, collected, old)}
+        text = json.dumps(payload, ensure_ascii=False, indent=2)
+        OUT_PATH.write_text(text, encoding="utf-8")
+        (work / "usage.json").write_text(text, encoding="utf-8")
+        steps = [
+            g + ["checkout", "-q", "--orphan", branch],
+            g + ["add", "usage.json"],
+            g + ["commit", "-q", "-m", "usage " + now_iso()],
+            # 브랜치에는 늘 커밋 하나만 남깁니다 (기록이 쌓이지 않음).
+            g + ["push", "-q", f"--force-with-lease={branch}:{old_sha}", remote, f"HEAD:refs/heads/{branch}"],
+        ]
+        ok = True
+        for st in steps:
+            code, out = run(st, timeout=120)
+            if code != 0:
+                ok, last = False, out.strip()[-200:]
+                break
+        if ok:
+            shutil.rmtree(work, ignore_errors=True)
+            return "업로드 완료"
+    return "업로드 실패: " + last
 
 
 # ───────────────────────── 자동 실행 등록 ─────────────────────────
@@ -655,13 +695,15 @@ def main(argv):
     cfg = load_config()
     svc = cfg.get("services", {})
     order = cfg.get("order", ["muse", "claude", "gemini", "pickle"])
+    # "collect": 이 실행에서 확인할 서비스. 나머지는 올라가 있던 값을 그대로 둡니다.
+    mine = [c for c in (cfg.get("collect") or order) if c in order]
     cards = []
     try:
         from_chat = chat_usage(cfg)
     except Exception as e:  # 채팅방을 못 읽어도 다른 방법으로 계속
         print("채팅방 읽기 실패:", type(e).__name__, e)
         from_chat = {}
-    for cid in order:
+    for cid in mine:
         c = svc.get(cid, {})
         try:
             chat_id = c.get("chat_id", "muse" if cid == "muse" else cid)
@@ -682,14 +724,22 @@ def main(argv):
         except Exception as e:  # 한 서비스가 실패해도 나머지는 표시
             cards.append(card(cid, c.get("name", cid), "error", message=type(e).__name__))
 
-    payload = {"updated": now_iso(), "interval_min": 30, "services": cards}
-    OUT_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    stamp = now_iso()
+    for c in cards:
+        c["checked"] = stamp
+    collected = {c["id"]: c for c in cards}
     for c in cards:
         o = (c.get("outer") or {}).get("pct")
         i = (c.get("inner") or {}).get("pct")
         print(f"{c['name']:8} {c['status']:5} 바깥={o} 안쪽={i} {c.get('extra') or ''} {c.get('message') or ''}")
-    if "--no-push" not in argv:
-        print(publish(cfg, OUT_PATH))
+    if "--no-push" in argv:
+        payload = {"updated": stamp, "interval_min": 30, "services": _merge(order, collected, None)}
+        OUT_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    else:
+        result = publish(cfg, order, collected)
+        print(result)
+        if result.startswith("업로드 실패"):
+            sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -5,6 +5,10 @@
     "gemini",
     "pickle"
   ],
+  "collect": [
+    "claude",
+    "pickle"
+  ],
   "publish": {
     "mode": "git",
     "remote": "https://github.com/jung0207hj/suno-office.git",

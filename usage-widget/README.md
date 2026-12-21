@@ -1,9 +1,13 @@
 # AI 사용량 홈화면 위젯 (Muse · Claude · Gemini · 피클)
 
 ```
- PC (30분마다)                         GitHub                     휴대폰 홈화면
- collect.py ── usage.json ──push──▶ usage-data 브랜치 ──읽기──▶ widget.html (링 4개)
+ GitHub Actions (30분마다, PC 없이) ── Muse·Gemini: 채팅방 usage 채널 ──┐
+                                                                     ├─▶ usage-data 브랜치 usage.json ──▶ widget.html (휴대폰)
+ PC collect.py (30분마다) ─────────── Claude·피클 ─────────────────────┘
 ```
+
+두 곳이 각자 맡은 칸만 고치고 나머지 칸은 그대로 둡니다(`collect` 설정). PC가 꺼져도 Muse·Gemini는 계속 갱신되고,
+2시간 넘게 새 값이 없는 칸에만 `⚠ 09:00 값`처럼 마지막 확인 시각이 뜹니다.
 
 - **바깥 링**: 주간 한도 · **안쪽 링**: 5시간 한도 · **가운데 숫자**: 둘 중 더 많이 쓴 쪽 %
 - 90% 이상이면 링과 숫자가 빨간색이 됩니다.
@@ -117,6 +121,16 @@ returning t.token;
   PC에서 직접 확인하고 싶으면 gemini의 `"source"` 줄을 지우면 `agy usage`로 바뀝니다(3번).
 - 다른 서비스도 같은 형식(`AIUSAGE pickle {"daily_pct":…, "daily_remaining":…}`)으로 올라오면 그 서비스의 `"source": {"type": "chat"}`만 바꾸면 됩니다.
 
+### GitHub Actions로 PC 없이 돌리기 (Muse·Gemini)
+
+`.github/workflows/usage-widget.yml`이 30분마다 `config.actions.json`으로 실행합니다. 할 일은 하나입니다.
+
+1. 위에서 만든 위젯 토큰을 GitHub 저장소 **Settings → Secrets and variables → Actions → New repository secret**에 넣기
+   - Name: `BISUH_CHAT_TOKEN` / Secret: `bsk_widget_…`
+2. (바로 확인) **Actions** 탭 → "AI 사용량 위젯" → **Run workflow**
+
+토큰이 없으면 실행은 경고만 남기고 건너뜁니다. 저장소에 60일 동안 커밋이 없으면 GitHub가 예약 실행을 멈추니, 그때는 Actions 탭에서 다시 켜 주세요.
+
 ## 5. 피클: config.json에 연결 방법 적기
 
 두 서비스는 JSON으로 사용량을 주는 주소나 명령을 `source`에, 꺼낼 값의 위치를 `fields`에 적습니다.
@@ -158,7 +172,7 @@ Muse는 `outer_pct`에 구독 사용 %, `extra`에 남은 추가 토큰을 넣�
 ## 6. 30분마다 자동 실행
 
 ```bash
-python collect.py install      # 등록 + 바로 한 번 실행
+python collect.py install      # 등록 + 바로 한 번 실행 (PC는 config의 "collect": ["claude", "pickle"]만 확인)
 python collect.py uninstall    # 해제
 ```
 - Windows: 작업 스케줄러에 `AI사용량위젯` 작업을 30분 간격으로 등록합니다(`pythonw`라 창이 안 뜹니다).

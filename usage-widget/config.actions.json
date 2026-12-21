@@ -1,0 +1,45 @@
+{
+  "_설명": "GitHub Actions(.github/workflows/usage-widget.yml)가 30분마다 쓰는 설정. 채팅방 값만 확인하고, Claude·피클은 PC가 올린 값을 그대로 둡니다.",
+  "order": [
+    "muse",
+    "claude",
+    "gemini",
+    "pickle"
+  ],
+  "collect": [
+    "muse",
+    "gemini"
+  ],
+  "publish": {
+    "mode": "git",
+    "remote": "https://x-access-token:env:GITHUB_TOKEN@github.com/jung0207hj/suno-office.git",
+    "branch": "usage-data"
+  },
+  "chat": {
+    "url": "https://bisuh-chat.vercel.app/api/threads?channel=usage&limit=10",
+    "headers": {
+      "Authorization": "Bearer env:BISUH_CHAT_TOKEN"
+    },
+    "order": "newest_first"
+  },
+  "services": {
+    "muse": {
+      "name": "Muse",
+      "chat_id": "muse",
+      "labels": {
+        "outer": "주"
+      },
+      "extra_format": "추가 {v}",
+      "source": {
+        "type": "chat"
+      }
+    },
+    "gemini": {
+      "name": "Gemini",
+      "chat_id": "gemini",
+      "source": {
+        "type": "chat"
+      }
+    }
+  }
+}

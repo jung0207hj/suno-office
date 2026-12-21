@@ -1,0 +1,33 @@
+# AI 사용량 위젯: Muse·Gemini 값을 비서실 채팅방 usage 채널에서 30분마다 읽어 usage-data 브랜치에 올립니다.
+# PC가 꺼져 있어도 돌아갑니다. Claude·피클 칸은 PC 수집기가 올린 값을 그대로 둡니다.
+# 필요한 것: 저장소 Settings > Secrets and variables > Actions 에 BISUH_CHAT_TOKEN (위젯 전용 토큰)
+name: AI 사용량 위젯
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"   # 30분마다 (GitHub 사정으로 몇 분 늦을 수 있음)
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: usage-widget
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BISUH_CHAT_TOKEN: ${{ secrets.BISUH_CHAT_TOKEN }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      USAGE_CONFIG: usage-widget/config.actions.json
+    steps:
+      - uses: actions/checkout@v4
+      - name: 토큰이 없으면 건너뜀
+        if: env.BISUH_CHAT_TOKEN == ''
+        run: echo "::warning::BISUH_CHAT_TOKEN 시크릿이 아직 없어 건너뜁니다 (usage-widget/README.md 4번)"
+      - name: 채팅방에서 사용량 읽고 올리기
+        if: env.BISUH_CHAT_TOKEN != ''
+        run: python3 usage-widget/collect.py
