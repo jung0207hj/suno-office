@@ -60,6 +60,13 @@ def ring(label, pct, reset=None):
     return {"label": label, "pct": clamp_pct(pct), "reset": reset}
 
 
+def expand_env(v):
+    """'Bearer env:BISUH_CHAT_TOKEN' 처럼 값 안의 env:이름 을 환경변수 값으로 바꿉니다."""
+    if not isinstance(v, str):
+        return v
+    return re.sub(r"env:([A-Za-z_][A-Za-z0-9_]*)", lambda m: os.environ.get(m.group(1), ""), v)
+
+
 def card(cid, name, status="ok", outer=None, inner=None, extra=None, message=None):
     return {
         "id": cid,
@@ -416,7 +423,7 @@ def fetch_source(src):
         headers = {"User-Agent": "usage-widget/1.0", "Accept": "application/json"}
         for k, v in (src.get("headers") or {}).items():
             # "env:변수이름" 이면 환경변수에서 읽어 비밀값을 설정 파일에 두지 않습니다.
-            headers[k] = os.environ.get(v[4:], "") if isinstance(v, str) and v.startswith("env:") else v
+            headers[k] = expand_env(v)
         body = src.get("body")
         req = urllib.request.Request(
             src["url"],
@@ -468,8 +475,60 @@ AIUSAGE_RE = re.compile(r"AIUSAGE\s+([A-Za-z0-9_-]+)\s+(\{[^{}]*\})")
 _chat_cache = {}
 
 
+# 문장 형식도 읽습니다 (12/21 21시부터 이렇게도 올라옴):
+#   인절미: 주간 42 % 사용, 초기화 12월 25일 17:22
+#   Gemini: 5시간 0 % 사용(초기화 12월 22일 2:47), 주간 6 % 사용(초기화 12월 26일 19:47)
+PROSE_NAMES = {"인절미": "muse", "muse": "muse", "뮤즈": "muse", "gemini": "gemini", "제미나이": "gemini",
+               "claude": "claude", "클로드": "claude", "피클": "pickle", "pickle": "pickle"}
+PROSE_LINE_RE = re.compile(r"^\s*([^\s:：]+)\s*[:：](.+)$", re.M)
+PROSE_PART_RE = re.compile(
+    r"(주간|5\s*시간|일일|하루)\s*(\d+(?:\.\d+)?)\s*%\s*사용"
+    r"(?:\s*[,(（]?\s*초기화\s*(\d{1,2})\s*월\s*(\d{1,2})\s*일\s*(\d{1,2}):(\d{2}))?")
+
+
+def _kst_iso(mon, day, hh, mm):
+    now = dt.datetime.now(KST)
+    year = now.year + (1 if int(mon) < now.month - 6 else 0)  # 12월에 쓴 '1월'은 다음 해
+    try:
+        return dt.datetime(year, int(mon), int(day), int(hh), int(mm), tzinfo=KST).isoformat()
+    except ValueError:
+        return None
+
+
+def parse_prose(text):
+    out = {}
+    for m in PROSE_LINE_RE.finditer(text):
+        sid = PROSE_NAMES.get(m.group(1).strip().lower()) or PROSE_NAMES.get(m.group(1).strip())
+        if not sid:
+            continue
+        d = {}
+        for p in PROSE_PART_RE.finditer(m.group(2)):
+            kind = p.group(1).replace(" ", "")
+            key = {"주간": "weekly", "5시간": "five_hour", "일일": "daily", "하루": "daily"}[kind]
+            d[key + "_pct"] = float(p.group(2))
+            if p.group(3):
+                d[key + "_resets_at"] = _kst_iso(*p.group(3, 4, 5, 6))
+        if d:
+            out.setdefault(sid, d)
+    return out
+
+
+def parse_chat_text(text):
+    """글 하나(또는 응답 전체)에서 {서비스: 값}. AIUSAGE 줄이 있으면 그걸, 없으면 문장 형식."""
+    text = text.replace('\\"', '"').replace("&quot;", '"').replace("\\n", "\n")
+    found = {}
+    for m in AIUSAGE_RE.finditer(text):
+        try:
+            found.setdefault(m.group(1).lower(), json.loads(m.group(2)))
+        except ValueError:
+            continue
+    for sid, d in parse_prose(text).items():
+        found.setdefault(sid, d)
+    return found
+
+
 def chat_usage(cfg):
-    """{서비스id: dict} — 채팅방에서 읽은 최신 AIUSAGE 값. 설정이 없으면 {}."""
+    """{서비스id: dict} — 채팅방에서 읽은 서비스별 가장 최근 값. 설정이 없으면 {}."""
     if "v" in _chat_cache:
         return _chat_cache["v"]
     chat = cfg.get("chat") or {}
@@ -477,22 +536,25 @@ def chat_usage(cfg):
     if chat.get("url"):
         headers = {"User-Agent": "usage-widget/1.0", "Accept": "application/json, text/plain, */*"}
         for k, v in (chat.get("headers") or {}).items():
-            headers[k] = os.environ.get(v[4:], "") if isinstance(v, str) and v.startswith("env:") else v
+            headers[k] = expand_env(v)
         req = urllib.request.Request(chat["url"], headers=headers)
         with urllib.request.urlopen(req, timeout=chat.get("timeout", 20)) as r:
-            text = r.read().decode("utf-8", errors="replace")
-        # JSON 안에 들어 있으면 따옴표가 \" 로, HTML 이면 &quot; 로 바뀌어 있습니다.
-        text = text.replace('\\"', '"').replace("&quot;", '"').replace("\\n", "\n")
-        hits = []
-        for m in AIUSAGE_RE.finditer(text):
-            try:
-                hits.append((m.group(1).lower(), json.loads(m.group(2))))
-            except ValueError:
-                continue
+            raw = r.read().decode("utf-8", errors="replace")
+        # 채팅앱 /api/threads 응답이면 글(body)마다 나눠 읽어 최근 글이 이기게 합니다.
+        bodies = None
+        try:
+            items = json.loads(raw).get("items")
+            if isinstance(items, list):
+                bodies = [str(i.get("body", "")) for i in items if isinstance(i, dict)]
+        except (ValueError, AttributeError):
+            pass
+        if bodies is None:
+            bodies = [raw]
         if chat.get("order", "newest_first") != "newest_first":
-            hits.reverse()
-        for sid, data in hits:  # 앞에 있는 것이 가장 최근
-            found.setdefault(sid, data)
+            bodies.reverse()
+        for b in bodies:  # 앞에 있는 것이 가장 최근
+            for sid, d in parse_chat_text(b).items():
+                found.setdefault(sid, d)
     _chat_cache["v"] = found
     return found
 

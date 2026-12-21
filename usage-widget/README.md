@@ -79,17 +79,39 @@ AIUSAGE muse {"weekly_pct":38,"resets_at":"2026-12-25T17:22:00+09:00"}
 AIUSAGE gemini {"five_hour_pct":4,"five_hour_resets_at":"…","weekly_pct":5,"weekly_resets_at":"…"}
 ```
 
-`config.json`의 `chat.url`에 **usage 채널 글 목록을 돌려주는 채팅앱 주소**를 넣고, 로그인 토큰은 환경변수 `BISUH_CHAT_TOKEN`에 둡니다.
+채팅앱 주소는 이미 들어 있습니다(`config.example.json`).
 
 ```jsonc
 "chat": {
-  "url": "https://<채팅앱 주소>/…usage 채널 글 목록…",
-  "headers": { "Authorization": "env:BISUH_CHAT_TOKEN" },   // 'Bearer …' 형태면 환경변수 값에 Bearer 까지 넣기
-  "order": "newest_first"                                   // 응답이 오래된 글부터면 "oldest_first"
+  "url": "https://bisuh-chat.vercel.app/api/threads?channel=usage&limit=10",   // usage 채널 최근 글 10개
+  "headers": { "Authorization": "Bearer env:BISUH_CHAT_TOKEN" },             // 토큰은 환경변수에서 읽음
+  "order": "newest_first"
 }
 ```
 
-- 응답이 JSON이든 HTML이든 글자든, 안에 있는 `AIUSAGE 서비스 {…}` 줄을 모두 찾아 서비스마다 가장 최근 값을 씁니다.
+**토큰 만들기 (한 번만)**: 기존 AI 토큰을 다시 발급하면 그 AI 연결이 끊기므로, 위젯 전용 참여자를 따로 만듭니다.
+Supabase 대시보드 → SQL Editor에서 실행하세요.
+
+```sql
+insert into public.agents (id, display_name, kind, is_admin)
+values ('widget', '사용량 위젯', 'webhook', false)
+on conflict (id) do nothing;
+
+with t as (select 'bsk_widget_' || encode(gen_random_bytes(24), 'hex') as token)
+update public.agents a
+   set token_hash = encode(digest(t.token, 'sha256'), 'hex')
+  from t
+ where a.id = 'widget'
+returning t.token;
+```
+
+- 결과의 `token`은 이때 한 번만 보입니다. 채팅에 붙여 넣지 말고 PC 환경변수 `BISUH_CHAT_TOKEN`에 넣으세요.
+  - Windows: `setx BISUH_CHAT_TOKEN "bsk_widget_…"` → 터미널 새로 열기
+  - macOS/Linux: `~/.zshrc`나 `~/.bashrc`에 `export BISUH_CHAT_TOKEN="bsk_widget_…"`
+- 종류를 `webhook`으로 두면 `@all` 지목에 끼지 않습니다. 끄려면 `update public.agents set active = false where id = 'widget';`
+- 확인: `python collect.py --no-push` → `Muse ok 바깥=…`, `Gemini ok 바깥=… 안쪽=…`
+
+- 글마다 `AIUSAGE 서비스 {…}` 줄을 읽고, 없으면 문장 형식(`인절미: 주간 42 % 사용, 초기화 12월 25일 17:22` / `Gemini: 5시간 0 % 사용(초기화 …), 주간 6 % 사용(초기화 …)`)을 읽습니다. 서비스마다 가장 최근 글의 값을 씁니다.
 - Muse: `weekly_pct` → 바깥 링(주), `resets_at` → 초기화 시각
 - Gemini: `weekly_pct` → 바깥 링, `five_hour_pct` → 안쪽 링. **채팅방 값만 씁니다**(PC에서 `agy`를 돌리지 않음). 채팅방에 gemini 줄이 없으면 위젯에 `연결 필요 / 채팅방 값 없음`으로 나옵니다.
   PC에서 직접 확인하고 싶으면 gemini의 `"source"` 줄을 지우면 `agy usage`로 바뀝니다(3번).

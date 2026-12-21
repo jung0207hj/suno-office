@@ -11,9 +11,9 @@
     "branch": "usage-data"
   },
   "chat": {
-    "url": "",
+    "url": "https://bisuh-chat.vercel.app/api/threads?channel=usage&limit=10",
     "headers": {
-      "Authorization": "env:BISUH_CHAT_TOKEN"
+      "Authorization": "Bearer env:BISUH_CHAT_TOKEN"
     },
     "order": "newest_first"
   },
