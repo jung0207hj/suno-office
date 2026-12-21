@@ -457,6 +457,65 @@ def collect_custom(cid, cfg):
     return card(cid, name, outer=outer, inner=inner, extra=extra)
 
 
+# ───────────────────────── 비서실 채팅방 usage 채널 ─────────────────────────
+# 인절미가 1시간마다 usage 채널에 올리는 줄을 읽습니다 (예전엔 Slack #ai사용량).
+#   AIUSAGE muse {"weekly_pct":38,"resets_at":"2026-12-25T17:22:00+09:00"}
+#   AIUSAGE gemini {"five_hour_pct":4,"five_hour_resets_at":"…","weekly_pct":5,"weekly_resets_at":"…"}
+# config.json 의 "chat" 에 usage 채널 글을 돌려주는 주소를 적습니다. 응답이 JSON 이든
+# HTML·글자든 본문 안의 AIUSAGE 줄을 모두 찾아 서비스마다 가장 최근 값 하나를 씁니다.
+
+AIUSAGE_RE = re.compile(r"AIUSAGE\s+([A-Za-z0-9_-]+)\s+(\{[^{}]*\})")
+_chat_cache = {}
+
+
+def chat_usage(cfg):
+    """{서비스id: dict} — 채팅방에서 읽은 최신 AIUSAGE 값. 설정이 없으면 {}."""
+    if "v" in _chat_cache:
+        return _chat_cache["v"]
+    chat = cfg.get("chat") or {}
+    found = {}
+    if chat.get("url"):
+        headers = {"User-Agent": "usage-widget/1.0", "Accept": "application/json, text/plain, */*"}
+        for k, v in (chat.get("headers") or {}).items():
+            headers[k] = os.environ.get(v[4:], "") if isinstance(v, str) and v.startswith("env:") else v
+        req = urllib.request.Request(chat["url"], headers=headers)
+        with urllib.request.urlopen(req, timeout=chat.get("timeout", 20)) as r:
+            text = r.read().decode("utf-8", errors="replace")
+        # JSON 안에 들어 있으면 따옴표가 \" 로, HTML 이면 &quot; 로 바뀌어 있습니다.
+        text = text.replace('\\"', '"').replace("&quot;", '"').replace("\\n", "\n")
+        hits = []
+        for m in AIUSAGE_RE.finditer(text):
+            try:
+                hits.append((m.group(1).lower(), json.loads(m.group(2))))
+            except ValueError:
+                continue
+        if chat.get("order", "newest_first") != "newest_first":
+            hits.reverse()
+        for sid, data in hits:  # 앞에 있는 것이 가장 최근
+            found.setdefault(sid, data)
+    _chat_cache["v"] = found
+    return found
+
+
+def card_from_aiusage(cid, name, d, labels=None, extra_format=None):
+    labels = labels or {}
+    outer = inner = None
+    if d.get("weekly_pct") is not None:
+        outer = ring(labels.get("outer", "주"), d["weekly_pct"], d.get("weekly_resets_at") or d.get("resets_at"))
+    elif d.get("daily_pct") is not None:
+        outer = ring(labels.get("outer", "일"), d["daily_pct"], d.get("daily_resets_at") or d.get("resets_at"))
+    if d.get("five_hour_pct") is not None:
+        inner = ring(labels.get("inner", "5h"), d["five_hour_pct"], d.get("five_hour_resets_at"))
+    extra = None
+    for k in ("extra_tokens", "extra_remaining", "remaining", "daily_remaining"):
+        if d.get(k) is not None:
+            extra = (extra_format or "{v}").replace("{v}", short_num(d[k]) or str(d[k]))
+            break
+    if not outer and not inner:
+        return None
+    return card(cid, name, outer=outer, inner=inner, extra=extra)
+
+
 # ───────────────────────── 업로드 ─────────────────────────
 
 def publish(cfg, payload_path):
@@ -535,10 +594,24 @@ def main(argv):
     svc = cfg.get("services", {})
     order = cfg.get("order", ["muse", "claude", "gemini", "pickle"])
     cards = []
+    try:
+        from_chat = chat_usage(cfg)
+    except Exception as e:  # 채팅방을 못 읽어도 다른 방법으로 계속
+        print("채팅방 읽기 실패:", type(e).__name__, e)
+        from_chat = {}
     for cid in order:
         c = svc.get(cid, {})
         try:
-            if cid == "claude":
+            chat_id = c.get("chat_id", "muse" if cid == "muse" else cid)
+            got = None
+            if c.get("source", {}).get("type") == "chat" or (cid in ("muse", "gemini") and chat_id in from_chat):
+                d = from_chat.get(chat_id)
+                got = d and card_from_aiusage(cid, c.get("name", cid), d, c.get("labels"), c.get("extra_format"))
+            if got:
+                cards.append(got)
+            elif c.get("source", {}).get("type") == "chat":
+                cards.append(card(cid, c.get("name", cid), "setup", message="채팅방 값 없음"))
+            elif cid == "claude":
                 cards.append(collect_claude(c))
             elif cid == "gemini":
                 cards.append(collect_gemini(c))

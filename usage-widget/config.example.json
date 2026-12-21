@@ -1,46 +1,55 @@
 {
-  "order": ["muse", "claude", "gemini", "pickle"],
-
+  "order": [
+    "muse",
+    "claude",
+    "gemini",
+    "pickle"
+  ],
   "publish": {
     "mode": "git",
     "remote": "https://github.com/jung0207hj/suno-office.git",
     "branch": "usage-data"
   },
-
+  "chat": {
+    "url": "",
+    "headers": {
+      "Authorization": "env:BISUH_CHAT_TOKEN"
+    },
+    "order": "newest_first"
+  },
   "services": {
     "claude": {
       "name": "Claude"
     },
-
     "gemini": {
       "name": "Gemini",
-      "command": "agy"
+      "command": "agy",
+      "chat_id": "gemini"
     },
-
     "muse": {
       "name": "Muse",
-      "labels": { "outer": "구독", "inner": "5h" },
+      "chat_id": "muse",
+      "labels": {
+        "outer": "주"
+      },
       "extra_format": "추가 {v}",
       "source": {
-        "type": "",
-        "url": "",
-        "headers": { "Authorization": "env:MUSE_TOKEN" }
-      },
-      "fields": {
-        "outer_pct": "",
-        "outer_reset": "",
-        "extra": ""
+        "type": "chat"
       }
     },
-
     "pickle": {
       "name": "피클",
-      "labels": { "outer": "일", "inner": "5h" },
+      "labels": {
+        "outer": "일",
+        "inner": "5h"
+      },
       "extra_format": "남음 {v}",
       "source": {
         "type": "",
         "url": "",
-        "headers": { "Authorization": "env:PICKLE_TOKEN" }
+        "headers": {
+          "Authorization": "env:PICKLE_TOKEN"
+        }
       },
       "fields": {
         "outer_used": "",

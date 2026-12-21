@@ -70,7 +70,31 @@ agy usage
 모델 그룹마다 **남은 %**가 나오면 `100 − 남은 %`를 사용량으로 바꾸고, 그룹 중 가장 많이 쓴 값을 링에 씁니다.
 (API 키로 로그인하면 `agy usage`를 쓸 수 없으니 Google 계정으로 로그인하세요.)
 
-## 4. Muse · 피클: config.json에 연결 방법 적기
+## 4. 비서실 채팅방 usage 채널에서 받기 (Muse · Gemini)
+
+인절미가 1시간마다 usage 채널에 올리는 글을 그대로 읽습니다(Slack #ai사용량은 더 안 씁니다).
+
+```
+AIUSAGE muse {"weekly_pct":38,"resets_at":"2026-12-25T17:22:00+09:00"}
+AIUSAGE gemini {"five_hour_pct":4,"five_hour_resets_at":"…","weekly_pct":5,"weekly_resets_at":"…"}
+```
+
+`config.json`의 `chat.url`에 **usage 채널 글 목록을 돌려주는 채팅앱 주소**를 넣고, 로그인 토큰은 환경변수 `BISUH_CHAT_TOKEN`에 둡니다.
+
+```jsonc
+"chat": {
+  "url": "https://<채팅앱 주소>/…usage 채널 글 목록…",
+  "headers": { "Authorization": "env:BISUH_CHAT_TOKEN" },   // 'Bearer …' 형태면 환경변수 값에 Bearer 까지 넣기
+  "order": "newest_first"                                   // 응답이 오래된 글부터면 "oldest_first"
+}
+```
+
+- 응답이 JSON이든 HTML이든 글자든, 안에 있는 `AIUSAGE 서비스 {…}` 줄을 모두 찾아 서비스마다 가장 최근 값을 씁니다.
+- Muse: `weekly_pct` → 바깥 링(주), `resets_at` → 초기화 시각
+- Gemini: `weekly_pct` → 바깥 링, `five_hour_pct` → 안쪽 링. 채팅방에 gemini 줄이 없으면 `agy usage`로 직접 확인합니다.
+- 다른 서비스도 같은 형식(`AIUSAGE pickle {"daily_pct":…, "daily_remaining":…}`)으로 올라오면 그 서비스의 `"source": {"type": "chat"}`만 바꾸면 됩니다.
+
+## 5. 피클: config.json에 연결 방법 적기
 
 두 서비스는 JSON으로 사용량을 주는 주소나 명령을 `source`에, 꺼낼 값의 위치를 `fields`에 적습니다.
 경로는 점으로 구분합니다(예: `data.daily.used`, 배열은 `items.0.used`).
@@ -108,7 +132,7 @@ agy usage
 Muse는 `outer_pct`에 구독 사용 %, `extra`에 남은 추가 토큰을 넣고 `extra_format`을 `"추가 {v}"`로 두면 `추가 12만`처럼 나옵니다.
 값이 비어 있으면 위젯에 `연결 필요 / config 입력`으로 표시됩니다.
 
-## 5. 30분마다 자동 실행
+## 6. 30분마다 자동 실행
 
 ```bash
 python collect.py install      # 등록 + 바로 한 번 실행
