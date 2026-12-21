@@ -629,15 +629,17 @@ def chat_usage(cfg):
         try:
             items = json.loads(raw).get("items")
             if isinstance(items, list):
-                bodies = [str(i.get("body", "")) for i in items if isinstance(i, dict)]
+                bodies = [(str(i.get("body", "")), i.get("created_at")) for i in items if isinstance(i, dict)]
         except (ValueError, AttributeError):
             pass
         if bodies is None:
-            bodies = [raw]
+            bodies = [(raw, None)]
         if chat.get("order", "newest_first") != "newest_first":
             bodies.reverse()
-        for b in bodies:  # 앞에 있는 것이 가장 최근
+        for b, at in bodies:  # 앞에 있는 것이 가장 최근
             for sid, d in parse_chat_text(b).items():
+                if at and sid not in found:
+                    d = dict(d, _reported=at)
                 found.setdefault(sid, d)
     _chat_cache["v"] = found
     return found
@@ -659,7 +661,10 @@ def card_from_aiusage(cid, name, d, labels=None, extra_format=None):
             break
     if not outer and not inner:
         return None
-    return card(cid, name, outer=outer, inner=inner, extra=extra)
+    c = card(cid, name, outer=outer, inner=inner, extra=extra)
+    if d.get("_reported"):
+        c["reported"] = d["_reported"]  # 채팅방에 그 글이 올라온 시각
+    return c
 
 
 # ───────────────────────── 업로드 ─────────────────────────
