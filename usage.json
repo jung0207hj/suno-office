@@ -1,0 +1,78 @@
+{
+  "updated": "2026-12-27T06:08:46+09:00",
+  "interval_min": 30,
+  "services": [
+    {
+      "id": "muse",
+      "name": "Muse",
+      "status": "ok",
+      "outer": {
+        "label": "주",
+        "pct": 5.0,
+        "reset": "2027-01-01T17:23:00+09:00"
+      },
+      "inner": null,
+      "extra": null,
+      "message": null,
+      "reported": "2026-12-26T21:08:32.361295+00:00",
+      "checked": "2026-12-27T06:08:45+09:00"
+    },
+    {
+      "id": "claude",
+      "name": "Claude",
+      "status": "ok",
+      "outer": {
+        "label": "주",
+        "pct": 4.0,
+        "reset": "2027-01-02T12:00:00+09:00"
+      },
+      "inner": {
+        "label": "5h",
+        "pct": 0.0,
+        "reset": null
+      },
+      "extra": null,
+      "message": null,
+      "reported": "2026-12-26T21:08:32.361295+00:00",
+      "checked": "2026-12-27T06:08:45+09:00"
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini",
+      "status": "ok",
+      "outer": {
+        "label": "주",
+        "pct": 0.0,
+        "reset": "2027-01-02T19:47:00+09:00"
+      },
+      "inner": {
+        "label": "5h",
+        "pct": 1.0,
+        "reset": "2026-12-27T07:47:00+09:00"
+      },
+      "extra": null,
+      "message": null,
+      "reported": "2026-12-26T21:08:32.361295+00:00",
+      "checked": "2026-12-27T06:08:45+09:00"
+    },
+    {
+      "id": "chatgpt",
+      "name": "ChatGPT",
+      "status": "ok",
+      "outer": {
+        "label": "주",
+        "pct": 10.0,
+        "reset": "2027-01-02T07:53:00+09:00"
+      },
+      "inner": {
+        "label": "5h",
+        "pct": 4.0,
+        "reset": "2026-12-27T10:51:00+09:00"
+      },
+      "extra": null,
+      "message": null,
+      "reported": "2026-12-26T21:08:32.361295+00:00",
+      "checked": "2026-12-27T06:08:45+09:00"
+    }
+  ]
+}
